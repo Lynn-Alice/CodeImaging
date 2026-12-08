@@ -1,3 +1,4 @@
+import math
 import os
 import subprocess
 import tempfile
@@ -52,11 +53,19 @@ def make_font(size=13, weight="normal"):
 
 
 def round_rect(canvas, x1, y1, x2, y2, r, **kw):
-    """在画布上画圆角矩形：在四个角附近放控制点，再开启 smooth 就得到圆角"""
-    pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
-           x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
-           x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
-    return canvas.create_polygon(pts, smooth=True, **kw)
+    """在画布上画规整的圆角矩形：四个角都是标准的 1/4 圆弧，四条边是笔直的线。
+    （之前用 smooth 样条曲线的画法，边会微微鼓起来，看起来歪歪扭扭，所以改成沿圆弧取点）"""
+    r = min(r, (x2 - x1) / 2, (y2 - y1) / 2)
+    steps = 14                                  # 每个角取 14 段，肉眼看不出折线
+    pts = []
+    # 四个角：(圆心 x, 圆心 y, 起始角度)；屏幕坐标里 y 向下，角度按顺时针走
+    for cx, cy, start in ((x1 + r, y1 + r, 180), (x2 - r, y1 + r, 270),
+                          (x2 - r, y2 - r, 0), (x1 + r, y2 - r, 90)):
+        for i in range(steps + 1):
+            a = math.radians(start + 90 * i / steps)
+            pts += [cx + r * math.cos(a), cy + r * math.sin(a)]
+    kw.setdefault("joinstyle", "round")
+    return canvas.create_polygon(pts, smooth=False, **kw)
 
 
 class RoundButton(tk.Canvas):
@@ -118,7 +127,7 @@ class RoundField(tk.Canvas):
         self.focused = False
         super().__init__(master, width=width, height=height, bg=bg,
                          highlightthickness=0, bd=0)
-        self.shape = round_rect(self, 1.5, 1.5, width - 1.5, height - 1.5, radius,
+        self.shape = round_rect(self, 1, 1, width - 1, height - 1, radius,
                                 fill=FIELD["fill"], outline=FIELD["border"], width=1)
 
     def set_focus(self, focused):
