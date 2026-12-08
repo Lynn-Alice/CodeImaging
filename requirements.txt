@@ -1,0 +1,6 @@
+# code2img 运行依赖（仅支持 macOS：渲染依赖系统的 CoreText / Quartz）
+pyobjc-framework-Cocoa>=10.0; sys_platform == "darwin"
+pyobjc-framework-Quartz>=10.0; sys_platform == "darwin"
+pyobjc-framework-CoreText>=10.0; sys_platform == "darwin"
+Pygments>=2.15
+Pillow>=10.0

@@ -1,0 +1,100 @@
+# CodeImaging
+
+把代码一键变成 **Xcode 风格** 的高清图片，方便直接粘贴进 Word、PPT 或实验报告。
+
+- 语法高亮配色取自 Xcode（亮色 / 暗色两套主题）
+- 直接调用 macOS 系统字体（SF Mono / SF Pro），借助 CoreText 渲染，文字边缘清晰
+- 超采样 + LANCZOS 缩放，输出清晰度可调
+- 圆角、细边框、透明四角，并写入 dpi 与 ICC 颜色配置，放进文档后大小和颜色都正常
+- 提供命令行和图形界面（tkinter）两种使用方式
+
+## 环境要求
+
+| 项目 | 要求 |
+| --- | --- |
+| 操作系统 | **macOS**（依赖 CoreText / Quartz，不支持 Windows 与 Linux） |
+| Python | 3.9 及以上 |
+| 图形界面 | 需要带 Tk 的 Python（python.org 安装包或 `brew install python-tk`） |
+
+## 安装
+
+```bash
+git clone <仓库地址>
+cd CodeImaging
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+## 使用
+
+### 图形界面
+
+```bash
+python code2img_gui.py
+```
+
+1. 把代码粘贴进文本框，填写文件名（语言默认按文件名自动识别）。
+2. 按需调整主题、字号、标题样式、字重、输出像素等选项。
+3. 点击「预览」「复制图片」或「保存为 PNG」。
+
+### 命令行
+
+```bash
+# 最简单的用法：在源文件旁生成同名 .png
+python code2img.py Main.java
+
+# 暗色主题，指定语言和输出路径
+python code2img.py demo.txt -l python -t dark -o demo.png
+
+# 不显示行号和文件名，输出 10 百万像素
+python code2img.py Main.java --no-lines --no-title --mp 10
+```
+
+常用参数：
+
+| 参数 | 说明 | 默认值 |
+| --- | --- | --- |
+| `file` | 代码文件路径 | 必填 |
+| `-n, --name` | 图片中显示的文件名 | 原文件名 |
+| `-l, --lang` | 语言，如 `python` / `java` / `swift` | 按扩展名猜测 |
+| `-t, --theme` | `light` 或 `dark` | `light` |
+| `-s, --size` | 文档里的字号（pt），只影响图片在文档中的大小 | `11` |
+| `--mp` | 输出总像素数（百万像素），上限 20 | `6` |
+| `--ss` | 超采样倍数 `1`~`4`，`1` 表示关闭 | `3` |
+| `-w, --weight` | 字重：`regular` / `medium` / `semibold` | `regular` |
+| `--boost` | 额外加厚：`0` 无 / `1` 轻 / `2` 中 | `1` |
+| `--title-style` | `corner` 左上角小标签 / `bar` 顶部标题栏 | `corner` |
+| `--dots` | 顶部标题栏左侧显示三个小圆点 | 关 |
+| `--no-title` | 不显示文件名 | 关 |
+| `--no-lines` | 不显示行号 | 关 |
+| `-o, --out` | 输出图片路径 | 与源文件同名的 `.png` |
+
+完整参数可运行 `python code2img.py -h` 查看。
+
+## 项目结构
+
+```text
+CodeImaging/
+├── code2img.py        # 核心渲染逻辑 + 命令行入口
+├── code2img_gui.py    # tkinter 图形界面（复用 code2img 的渲染函数）
+├── requirements.txt   # 运行依赖
+├── .gitignore
+└── README.md
+```
+
+## 常见问题
+
+**启动时提示「缺少 PyObjC」？**
+执行 `pip install -r requirements.txt`，并确认当前终端或 PyCharm 使用的是安装了依赖的那个虚拟环境。
+
+**提示「内存不够，创建不了这么大的画布」？**
+降低 `--mp`（输出像素）或 `--ss`（超采样倍数）。图片过大时程序也会自动降低超采样倍数。
+
+**图片放进 Word 后太大或太小？**
+调整 `--size`（文档字号）。图片已写入 dpi 信息，字号越大，图片在文档里显示得越大，清晰度不受影响。
+
+## 许可证
+
+暂未指定许可证。如需开源发布，请先添加 `LICENSE` 文件（例如 MIT）。

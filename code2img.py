@@ -26,6 +26,10 @@ from pygments.util import ClassNotFound
 from PIL import Image, ImageDraw
 
 # ---------- 可调参数 ----------
+Image.MAX_IMAGE_PIXELS = None           # 超大图不触发 Pillow 的大图警告
+RESAMPLE = Image.LANCZOS                # 缩回最终分辨率的方法；想要更柔和可改成 Image.BOX
+MAX_OUTPUT_MP = 20.0                    # 最终输出的像素上限（百万像素）
+MAX_RENDER_PIXELS = 100_000_000         # 超采样大图的像素上限，超过会自动降低超采样倍数
 LINE_HEIGHT = 1.27                      # 行高 = 字号 × 这个数（按 Xcode 截屏量出来的）
 WEIGHT_PAIRS = [(0.0, 0.3),             # 常规：正文 Regular，关键字 Semibold（Xcode 默认）
                 (0.23, 0.4),            # 中等：正文 Medium，关键字 Bold
@@ -110,11 +114,14 @@ def line_width(line):
     return float(r[0]) if isinstance(r, (tuple, list)) else float(r)
 
 
-def render(code, title, lexer, theme, size=11, scale=2, show_lines=True,
-           dots=False, weight=0, boost=0, title_style="corner"):
-    """size：字号（pt）；scale：几倍图（2 = 和 Retina 屏幕一样）；
+def render(code, title, lexer, theme, size=11, mp=6.0, show_lines=True,
+           dots=False, weight=0, boost=1, title_style="corner", ss=3):
+    """size：文档里的字号（pt），只决定图片放进文档后的大小，和清晰度无关；
+    mp：最终输出的总像素数（百万像素），最大 MAX_OUTPUT_MP；
+    ss：超采样倍数，先渲染成「输出的 ss 倍宽高」，再缩回输出大小；1 表示不超采样；
     weight：0 常规 / 1 中等 / 2 半粗；boost：0 无 / 1 轻 / 2 中（额外加厚）；
-    title：文件名，None 表示不显示；title_style："corner" 左上角小标签 / "bar" 顶部标题栏"""
+    title：文件名，None 表示不显示；title_style："corner" 左上角小标签 / "bar" 顶部标题栏。
+    返回的图片带有 info["px_per_pt"]（每 pt 多少像素）和 info["ss"]（实际用的超采样倍数）"""
     S = float(size)
     base_w, bold_w = WEIGHT_PAIRS[weight]
     stroke = STROKES[boost]
@@ -151,7 +158,7 @@ def render(code, title, lexer, theme, size=11, scale=2, show_lines=True,
             cl = None
         ct_lines.append(cl)
 
-    # 尺寸（单位：pt）
+    # 版面尺寸（单位：pt）
     line_h = S * LINE_HEIGHT
     pad = S * 1.3
     pad_v = S * 1.0
@@ -182,12 +189,30 @@ def render(code, title, lexer, theme, size=11, scale=2, show_lines=True,
     H = int(math.ceil(code_top + len(lines) * line_h + pad_v))
     hair = 0.5                                   # 细线宽度（pt）
 
+    # 按目标兆像素反推放大倍数（每 pt 多少像素）
+    mp = max(0.05, min(float(mp), MAX_OUTPUT_MP))
+    scale = math.sqrt(mp * 1e6 / (W * H))
+    ow, oh = int(math.ceil(W * scale)), int(math.ceil(H * scale))   # 最终输出的像素
+    Wc, Hc = ow / scale, oh / scale              # 画布尺寸（pt），比 W、H 略大不到 1 个像素
+
+    # 超采样：先渲染成输出的 ss 倍宽高，最后缩回；太大就自动降低倍数
+    ss0 = ss
+    while ss > 1 and ow * oh * ss * ss > MAX_RENDER_PIXELS:
+        ss -= 1
+    if ss != ss0:
+        print("图片太大，超采样倍数从 %d× 自动降到 %d×" % (ss0, ss))
+    R = scale * ss                               # 实际渲染倍数
+    print("输出 %d×%d（%.1f MP），先渲染 %d×%d（%.0f MP）" % (
+        ow, oh, ow * oh / 1e6, ow * ss, oh * ss, ow * oh * ss * ss / 1e6))
+
     # 不透明的位图上下文（不透明才会触发字体平滑）
     cs = Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceSRGB)
     ctx = Quartz.CGBitmapContextCreate(
-        None, W * scale, H * scale, 8, 0, cs,
+        None, ow * ss, oh * ss, 8, 0, cs,
         Quartz.kCGImageAlphaNoneSkipFirst | Quartz.kCGBitmapByteOrder32Little)
-    Quartz.CGContextScaleCTM(ctx, scale, scale)
+    if ctx is None:
+        raise RuntimeError("内存不够，创建不了这么大的画布，请降低输出 MP 或超采样倍数")
+    Quartz.CGContextScaleCTM(ctx, R, R)
     for name in ("CGContextSetAllowsFontSmoothing", "CGContextSetShouldSmoothFonts",
                  "CGContextSetAllowsAntialiasing", "CGContextSetShouldAntialias",
                  "CGContextSetAllowsFontSubpixelPositioning",
@@ -201,23 +226,23 @@ def render(code, title, lexer, theme, size=11, scale=2, show_lines=True,
     def fill_rect(x, y, w, h, color):             # y 从顶部往下数
         r, g, b = rgb(color)
         Quartz.CGContextSetRGBFillColor(ctx, r, g, b, 1.0)
-        Quartz.CGContextFillRect(ctx, Quartz.CGRectMake(x, H - y - h, w, h))
+        Quartz.CGContextFillRect(ctx, Quartz.CGRectMake(x, Hc - y - h, w, h))
 
-    def snap(v):                                  # 基线对齐到设备像素
+    def snap(v):                                  # 基线对齐到「最终输出」的像素格
         return round(v * scale) / scale
 
     def draw_line(cl, x, baseline_y):
-        Quartz.CGContextSetTextPosition(ctx, x, H - snap(baseline_y))
+        Quartz.CGContextSetTextPosition(ctx, x, Hc - snap(baseline_y))
         CT.CTLineDraw(cl, ctx)
 
-    fill_rect(0, 0, W, H, theme["bg"])
+    fill_rect(0, 0, Wc, Hc, theme["bg"])
 
     # 文件名
     if title and corner:
         draw_line(title_line, pad, tag_baseline)              # 左上角小标签
     elif title:
-        fill_rect(0, 0, W, header_h, theme["header"])          # 顶部标题栏
-        fill_rect(0, header_h - hair, W, hair, theme["border"])
+        fill_rect(0, 0, Wc, header_h, theme["header"])         # 顶部标题栏
+        fill_rect(0, header_h - hair, Wc, hair, theme["border"])
         draw_line(title_line, (W - title_w) / 2, header_h / 2 + ui.capHeight() / 2)
         if dots:
             for i, c in enumerate(("#FF5F57", "#FEBC2E", "#28C840")):
@@ -225,7 +250,7 @@ def render(code, title, lexer, theme, size=11, scale=2, show_lines=True,
                 red, green, blue = rgb(c)
                 Quartz.CGContextSetRGBFillColor(ctx, red, green, blue, 1.0)
                 Quartz.CGContextFillEllipseInRect(
-                    ctx, Quartz.CGRectMake(cx - r, H - cy - r, 2 * r, 2 * r))
+                    ctx, Quartz.CGRectMake(cx - r, Hc - cy - r, 2 * r, 2 * r))
 
     # 代码正文
     asc, desc = mono.ascender(), -mono.descender()
@@ -238,39 +263,50 @@ def render(code, title, lexer, theme, size=11, scale=2, show_lines=True,
         if cl is not None:
             draw_line(cl, text_x, baseline)
 
-    # 取出图片
+    # 取出大图，再缩回最终输出大小
     cg_img = Quartz.CGBitmapContextCreateImage(ctx)
     rep = NSBitmapImageRep.alloc().initWithCGImage_(cg_img)
     data = rep.representationUsingType_properties_(NSBitmapImageFileTypePNG, {})
     img = Image.open(io.BytesIO(bytes(data)))
+    img.load()
     icc = img.info.get("icc_profile")
-    img = img.convert("RGB")
+    del data, rep, cg_img, ctx                    # 尽早释放大块内存
+    if img.mode != "RGB":
+        img = img.convert("RGB")
+    if ss > 1:
+        img = img.resize((ow, oh), RESAMPLE)
 
-    # 圆角 + 透明四角 + 细边框（放大后再缩回来，边缘更平滑）
+    # 圆角 + 透明四角 + 细边框（图越大，圆角边缘的像素越细，超采样倍数可以越低）
     PW, PH = img.size
-    u = S * scale
-    r = int(u * 0.7)
-    bw = max(1, scale // 2)
-    ss = 2 if scale >= 4 else 4
-    big = Image.new("L", (PW * ss, PH * ss), 0)
+    r = int(S * scale * 0.7)
+    bw = max(1, round(scale * hair))
+    npx = PW * PH
+    k = 4 if npx <= 3e6 else (2 if npx <= 8e6 else 1)
+    big = Image.new("L", (PW * k, PH * k), 0)
     ImageDraw.Draw(big).rounded_rectangle(
-        (0, 0, PW * ss - 1, PH * ss - 1), radius=r * ss, fill=255)
-    mask = big.resize((PW, PH), Image.LANCZOS)
+        (0, 0, PW * k - 1, PH * k - 1), radius=r * k, fill=255)
+    mask = big.resize((PW, PH), Image.LANCZOS) if k > 1 else big
     out = Image.new("RGBA", (PW, PH), (0, 0, 0, 0))
     out.paste(img, (0, 0), mask)
+    del img, big, mask
 
-    ring = Image.new("RGBA", (PW * ss, PH * ss), (0, 0, 0, 0))
+    ring = Image.new("RGBA", (PW * k, PH * k), (0, 0, 0, 0))
     ImageDraw.Draw(ring).rounded_rectangle(
-        (0, 0, PW * ss - 1, PH * ss - 1), radius=r * ss,
-        outline=theme["border"], width=bw * ss)
-    out.alpha_composite(ring.resize((PW, PH), Image.LANCZOS))
+        (0, 0, PW * k - 1, PH * k - 1), radius=r * k,
+        outline=theme["border"], width=bw * k)
+    out.alpha_composite(ring.resize((PW, PH), Image.LANCZOS) if k > 1 else ring)
+    del ring
+
     if icc:
         out.info["icc_profile"] = icc          # 保留颜色配置，颜色才和 Xcode 截屏一致
+    out.info["px_per_pt"] = scale
+    out.info["ss"] = ss
     return out
 
 
-def save_png(img, path, scale):
-    kw = {"dpi": (72 * scale, 72 * scale)}      # 写入 dpi，Word 里大小才正常
+def save_png(img, path):
+    px_per_pt = img.info.get("px_per_pt", 2)
+    kw = {"dpi": (72 * px_per_pt, 72 * px_per_pt)}   # 写入 dpi，Word 里大小才正常
     if img.info.get("icc_profile"):
         kw["icc_profile"] = img.info["icc_profile"]
     img.save(path, **kw)
@@ -282,13 +318,16 @@ def main():
     ap.add_argument("-n", "--name", help="显示的文件名（默认用原文件名）")
     ap.add_argument("-l", "--lang", help="语言，如 swift / python / java（默认按扩展名猜）")
     ap.add_argument("-t", "--theme", choices=THEMES, default="light")
-    ap.add_argument("-s", "--size", type=float, default=11, help="字号，默认 11")
+    ap.add_argument("-s", "--size", type=float, default=11,
+                    help="文档里的字号（pt），只决定大小，不影响清晰度，默认 11")
+    ap.add_argument("--mp", type=float, default=6.0,
+                    help="输出总像素数（百万像素），最大 %g，默认 6" % MAX_OUTPUT_MP)
+    ap.add_argument("--ss", type=int, choices=[1, 2, 3, 4], default=3,
+                    help="超采样倍数，默认 3；1 表示不超采样")
     ap.add_argument("-w", "--weight", choices=["regular", "medium", "semibold"],
                     default="regular", help="字重，默认 regular（Xcode 默认）")
-    ap.add_argument("--boost", type=int, choices=[0, 1, 2], default=0,
-                    help="额外加厚：0 无 / 1 轻 / 2 中")
-    ap.add_argument("--scale", type=int, choices=[2, 3, 4], default=2,
-                    help="几倍图，默认 2（同 Retina 屏幕）")
+    ap.add_argument("--boost", type=int, choices=[0, 1, 2], default=1,
+                    help="额外加厚：0 无 / 1 轻（默认） / 2 中")
     ap.add_argument("--title-style", choices=["corner", "bar"], default="corner",
                     help="corner 左上角小标签（默认） / bar 顶部标题栏")
     ap.add_argument("-o", "--out", help="输出图片路径")
@@ -310,9 +349,10 @@ def main():
     title = None if args.no_title else name
     out_path = args.out or os.path.splitext(args.file)[0] + ".png"
     weight = {"regular": 0, "medium": 1, "semibold": 2}[args.weight]
-    img = render(code, title, lexer, THEMES[args.theme], args.size, args.scale,
-                 not args.no_lines, args.dots, weight, args.boost, args.title_style)
-    save_png(img, out_path, args.scale)
+    img = render(code, title, lexer, THEMES[args.theme], args.size, args.mp,
+                 not args.no_lines, args.dots, weight, args.boost,
+                 args.title_style, args.ss)
+    save_png(img, out_path)
     print("已生成：", out_path)
 
 
