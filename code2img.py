@@ -28,6 +28,7 @@ from PIL import Image, ImageDraw
 # ---------- 可调参数 ----------
 DEFAULT_MP = 12.0                       # 默认输出像素（百万像素）
 DEFAULT_SS = 2                          # 默认超采样倍数：12MP × 2×2 = 先渲染 48MP，再缩回 12MP
+DEFAULT_WEIGHT = 1                      # 默认字重：0 常规 / 1 中等 / 2 半粗
 Image.MAX_IMAGE_PIXELS = None           # 超大图不触发 Pillow 的大图警告
 RESAMPLE = Image.LANCZOS                # 缩回最终分辨率的方法；想要更柔和可改成 Image.BOX
 MAX_OUTPUT_MP = 20.0                    # 最终输出的像素上限（百万像素）
@@ -117,7 +118,7 @@ def line_width(line):
 
 
 def render(code, title, lexer, theme, size=11, mp=DEFAULT_MP, show_lines=True,
-           dots=False, weight=0, boost=1, title_style="corner", ss=DEFAULT_SS):
+           dots=False, weight=DEFAULT_WEIGHT, boost=1, title_style="corner", ss=DEFAULT_SS):
     """size：文档里的字号（pt），只决定图片放进文档后的大小，和清晰度无关；
     mp：最终输出的总像素数（百万像素），最大 MAX_OUTPUT_MP；
     ss：超采样倍数，先渲染成「输出的 ss 倍宽高」，再缩回输出大小；1 表示不超采样；
@@ -327,7 +328,8 @@ def main():
     ap.add_argument("--ss", type=int, choices=[1, 2, 3, 4], default=DEFAULT_SS,
                     help="超采样倍数，默认 %d；1 表示不超采样" % DEFAULT_SS)
     ap.add_argument("-w", "--weight", choices=["regular", "medium", "semibold"],
-                    default="regular", help="字重，默认 regular（Xcode 默认）")
+                    default=["regular", "medium", "semibold"][DEFAULT_WEIGHT],
+                    help="字重，默认 medium")
     ap.add_argument("--boost", type=int, choices=[0, 1, 2], default=1,
                     help="额外加厚：0 无 / 1 轻（默认） / 2 中")
     ap.add_argument("--title-style", choices=["corner", "bar"], default="corner",

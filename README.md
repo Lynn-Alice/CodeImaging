@@ -63,7 +63,7 @@ python code2img.py Main.java --no-lines --no-title --mp 10
 | `-s, --size` | 文档里的字号（pt），只影响图片在文档中的大小 | `11` |
 | `--mp` | 输出总像素数（百万像素），上限 20 | `12` |
 | `--ss` | 超采样倍数 `1`~`4`，`1` 表示关闭 | `2` |
-| `-w, --weight` | 字重：`regular` / `medium` / `semibold` | `regular` |
+| `-w, --weight` | 字重：`regular` / `medium` / `semibold` | `medium` |
 | `--boost` | 额外加厚：`0` 无 / `1` 轻 / `2` 中 | `1` |
 | `--title-style` | `corner` 左上角小标签 / `bar` 顶部标题栏 | `corner` |
 | `--dots` | 顶部标题栏左侧显示三个小圆点 | 关 |

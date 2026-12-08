@@ -9,7 +9,8 @@ from pygments.lexers import (get_lexer_by_name, get_lexer_for_filename,
                              guess_lexer, TextLexer)
 from pygments.util import ClassNotFound
 
-from code2img import render, save_png, THEMES, MAX_OUTPUT_MP, DEFAULT_MP, DEFAULT_SS
+from code2img import (render, save_png, THEMES, MAX_OUTPUT_MP,
+                      DEFAULT_MP, DEFAULT_SS, DEFAULT_WEIGHT)
 
 LANGS = ["自动识别", "python", "java", "swift", "javascript", "typescript",
          "c", "cpp", "html", "css", "sql", "bash", "json", "kotlin", "go", "rust"]
@@ -21,6 +22,7 @@ TITLE_MAP = {"左上角小标签": "corner", "顶部标题栏": "bar", "不显�
 # 默认值统一从 code2img.py 里取，命令行和图形界面保持一致
 DEFAULT_MP_TEXT = "%g" % DEFAULT_MP
 DEFAULT_SS_TEXT = next(k for k, v in SS_MAP.items() if v == DEFAULT_SS)
+DEFAULT_WEIGHT_TEXT = next(k for k, v in WEIGHT_MAP.items() if v == DEFAULT_WEIGHT)
 
 # ---------- 按钮配色：fill 常态 / hover 鼠标悬停 / press 按下 / off_* 禁用 ----------
 BUTTON_STYLES = {
@@ -30,10 +32,31 @@ BUTTON_STYLES = {
                       off_fill="#F4F4F6", off_text="#B4B4BA"),        # 浅灰次按钮
 }
 
+# ---------- 输入框配色：白底 + 细边框，悬停变深，获得焦点时边框变樱花粉 ----------
+FIELD = dict(fill="#FFFFFF", border="#D9D9DE", hover="#BDBDC4", focus="#F28BA8",
+             text="#262626", hint="#8E8E93", arrow_hover="#F28BA8", select="#FBD3DE")
+LABEL_COLOR = "#6E6E73"       # 输入框前面的标题文字颜色
+FIELD_H = 34                  # 输入框高度，和按钮一样高
+
 # ---------- 状态栏：不同类型的提示用不同颜色和前缀符号 ----------
 STATUS_COLORS = {"info": "#6E6E73", "success": "#2E9E5B",
                  "warn": "#C77700", "error": "#D64545"}
 STATUS_ICONS = {"info": "", "success": "✓ ", "warn": "⚠ ", "error": "✗ "}
+
+
+def make_font(size=13, weight="normal"):
+    """基于系统默认字体复制一个，保证中文也用系统字体显示"""
+    font = tkfont.nametofont("TkDefaultFont").copy()
+    font.configure(size=size, weight=weight)
+    return font
+
+
+def round_rect(canvas, x1, y1, x2, y2, r, **kw):
+    """在画布上画圆角矩形：在四个角附近放控制点，再开启 smooth 就得到圆角"""
+    pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
+           x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
+           x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
+    return canvas.create_polygon(pts, smooth=True, **kw)
 
 
 class RoundButton(tk.Canvas):
@@ -42,21 +65,20 @@ class RoundButton(tk.Canvas):
     状态：常态 / 悬停 / 按下 / 禁用；在按钮内松开鼠标才会触发 command。"""
 
     def __init__(self, master, text, command, kind="secondary",
-                 min_width=88, height=34, radius=10, bg=None):
+                 min_width=88, height=FIELD_H, radius=10, bg=None):
         self.colors = BUTTON_STYLES[kind]
         self.command = command
         self.enabled = True
 
-        font = tkfont.nametofont("TkDefaultFont").copy()
-        font.configure(size=13, weight="bold" if kind == "primary" else "normal")
+        font = make_font(13, "bold" if kind == "primary" else "normal")
         self.btn_font = font                       # 留一个引用，避免被回收
         self.btn_w = max(min_width, font.measure(text) + 40)   # 按文字宽度自动撑开
         self.btn_h = height
 
         super().__init__(master, width=self.btn_w, height=self.btn_h, bg=bg,
                          highlightthickness=0, bd=0, cursor="pointinghand")
-        self.shape = self._round_rect(1, 1, self.btn_w - 1, self.btn_h - 1, radius,
-                                      fill=self.colors["fill"], outline="")
+        self.shape = round_rect(self, 1, 1, self.btn_w - 1, self.btn_h - 1, radius,
+                                fill=self.colors["fill"], outline="")
         self.label = self.create_text(self.btn_w / 2, self.btn_h / 2, text=text,
                                       fill=self.colors["text"], font=font)
 
@@ -64,13 +86,6 @@ class RoundButton(tk.Canvas):
         self.bind("<Leave>", lambda e: self._paint("fill"))
         self.bind("<ButtonPress-1>", lambda e: self._paint("press"))
         self.bind("<ButtonRelease-1>", self._on_release)
-
-    def _round_rect(self, x1, y1, x2, y2, r, **kw):
-        # 经典画法：在四个角附近放控制点，再开启 smooth 就得到圆角
-        pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
-               x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
-               x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
-        return self.create_polygon(pts, smooth=True, **kw)
 
     def _paint(self, key):
         if self.enabled:
@@ -93,6 +108,121 @@ class RoundButton(tk.Canvas):
         self.configure(cursor="pointinghand" if enabled else "arrow")
 
 
+class RoundField(tk.Canvas):
+    """这是一个 Python 类（不是接口），圆角输入框的底座。
+    画白色圆角底和细边框，获得焦点时边框变樱花粉、变粗。
+    文字输入框 / 数字输入框 / 下拉选择框都继承它。"""
+
+    def __init__(self, master, width, height=FIELD_H, radius=10, bg=None):
+        self.box_w, self.box_h = width, height
+        self.focused = False
+        super().__init__(master, width=width, height=height, bg=bg,
+                         highlightthickness=0, bd=0)
+        self.shape = round_rect(self, 1.5, 1.5, width - 1.5, height - 1.5, radius,
+                                fill=FIELD["fill"], outline=FIELD["border"], width=1)
+
+    def set_focus(self, focused):
+        self.focused = focused
+        self.itemconfigure(self.shape, width=2 if focused else 1,
+                           outline=FIELD["focus"] if focused else FIELD["border"])
+
+    def set_hover(self, hover):
+        if not self.focused:
+            self.itemconfigure(self.shape,
+                               outline=FIELD["hover"] if hover else FIELD["border"])
+
+    def make_entry(self, textvariable, width, x=12):
+        """在圆角底里放一个没有边框的 Entry，输入文字时看起来就是圆角输入框"""
+        self.field_font = make_font(13)            # 留一个引用，避免被回收
+        entry = tk.Entry(self, textvariable=textvariable, bd=0, highlightthickness=0,
+                         relief="flat", bg=FIELD["fill"], fg=FIELD["text"],
+                         insertbackground=FIELD["text"], selectbackground=FIELD["select"],
+                         selectforeground=FIELD["text"], font=self.field_font)
+        self.create_window(x, self.box_h / 2, window=entry, anchor="w", width=width)
+        entry.bind("<FocusIn>", lambda e: self.set_focus(True))
+        entry.bind("<FocusOut>", lambda e: self.set_focus(False))
+        return entry
+
+
+class RoundEntry(RoundField):
+    """这是一个 Python 类（不是接口），圆角文字输入框"""
+
+    def __init__(self, master, textvariable, width=160, bg=None):
+        super().__init__(master, width, bg=bg)
+        self.entry = self.make_entry(textvariable, width - 24)
+        self.bind("<Button-1>", lambda e: self.entry.focus_set())
+
+
+class RoundSpin(RoundField):
+    """这是一个 Python 类（不是接口），圆角数字输入框：右侧有上下小箭头，
+    也可以按键盘 ↑ ↓ 调整。数值会被限制在 from_ 到 to 之间。"""
+
+    def __init__(self, master, textvariable, from_, to, increment=1, width=96, bg=None):
+        super().__init__(master, width, bg=bg)
+        self.var, self.lo, self.hi, self.inc = textvariable, from_, to, increment
+        self.entry = self.make_entry(textvariable, width - 12 - 28)
+
+        arrow_font = make_font(8)
+        self.arrow_font = arrow_font
+        ax = width - 16
+        self.up = self.create_text(ax, self.box_h / 2 - 7, text="▲",
+                                   fill=FIELD["hint"], font=arrow_font)
+        self.down = self.create_text(ax, self.box_h / 2 + 7, text="▼",
+                                     fill=FIELD["hint"], font=arrow_font)
+        self.bind("<Button-1>", self._click)
+        self.entry.bind("<Up>", lambda e: self.step(+1))
+        self.entry.bind("<Down>", lambda e: self.step(-1))
+
+    def _click(self, event):
+        # 点右侧箭头区域：上半部分加、下半部分减；点其他空白处就让输入框获得焦点
+        if event.x >= self.box_w - 30:
+            self.step(+1 if event.y < self.box_h / 2 else -1)
+        else:
+            self.entry.focus_set()
+
+    def step(self, direction):
+        try:
+            value = float(self.var.get())
+        except ValueError:
+            value = self.lo
+        value = min(self.hi, max(self.lo, round(value + direction * self.inc, 4)))
+        self.var.set("%g" % value)
+        return "break"                              # 不让 Entry 再处理一遍方向键
+
+
+class RoundSelect(RoundField):
+    """这是一个 Python 类（不是接口），圆角下拉选择框：点一下弹出选项菜单，
+    选中的值写回 textvariable。"""
+
+    def __init__(self, master, textvariable, values, width=110, bg=None):
+        super().__init__(master, width, bg=bg, )
+        self.var = textvariable
+        self.select_font = make_font(13)           # 留一个引用，避免被回收
+        self.text_id = self.create_text(12, self.box_h / 2, text=self.var.get(),
+                                        anchor="w", fill=FIELD["text"], font=self.select_font)
+        self.create_text(width - 16, self.box_h / 2, text="▾",
+                         fill=FIELD["hint"], font=self.select_font)
+
+        self.menu = tk.Menu(self, tearoff=0)
+        for v in values:
+            self.menu.add_command(label=v, command=lambda v=v: self.var.set(v))
+        self.var.trace_add("write",
+                           lambda *args: self.itemconfigure(self.text_id, text=self.var.get()))
+
+        self.configure(cursor="pointinghand")
+        self.bind("<Button-1>", self._open)
+        self.bind("<Enter>", lambda e: self.set_hover(True))
+        self.bind("<Leave>", lambda e: self.set_hover(False))
+
+    def _open(self, event):
+        self.set_focus(True)                        # 菜单打开时边框保持樱花粉
+        try:
+            self.menu.tk_popup(self.winfo_rootx(), self.winfo_rooty() + self.box_h + 2)
+        finally:
+            self.menu.grab_release()
+            self.set_focus(False)
+
+
 class App:
     """这是一个 Python 类（不是接口），负责整个窗口"""
 
@@ -101,12 +231,18 @@ class App:
         self.busy = False          # 渲染中不接受新的点击
         self.last_info = ""        # 最近一次渲染的尺寸信息，预览/复制时接在提示后面
         root.title("代码转图片")
-        root.geometry("900x730")
-        root.minsize(760, 560)
+        root.geometry("960x770")
+        root.minsize(930, 580)
         try:
-            self.bg = root.cget("bg")          # 让按钮画布的底色和窗口一致
+            self.bg = root.cget("bg")          # 让自绘控件的画布底色和窗口一致
         except tk.TclError:
             self.bg = "#ECECEC"
+
+        # 输入框前面的标题：统一字号和颜色
+        self.label_font = make_font(13)
+        style = ttk.Style()
+        style.configure("Field.TLabel", font=self.label_font, foreground=LABEL_COLOR)
+        style.configure("Field.TCheckbutton", font=self.label_font)
 
         # ---- 底部状态栏（先 pack，才会贴在窗口最底部）----
         bar = ttk.Frame(root)
@@ -131,63 +267,67 @@ class App:
         b_preview.pack(side="right")
         self.buttons = [b_clear, b_save, b_copy, b_preview]
 
-        # ---- 选项区 ----
-        opt = ttk.Frame(root, padding=10)
+        # ---- 选项区：标题 + 圆角输入框 ----
+        opt = ttk.Frame(root, padding=(14, 12, 14, 6))
         opt.pack(fill="x")
+        bg = self.bg
 
-        ttk.Label(opt, text="文件名").grid(row=0, column=0, sticky="w")
+        def title(text, row, col, sticky="e"):
+            ttk.Label(opt, text=text, style="Field.TLabel").grid(
+                row=row, column=col, sticky=sticky, pady=(0, 10))
+
+        def place(widget, row, col, last=False, **grid):
+            widget.grid(row=row, column=col, sticky="w", pady=(0, 10),
+                        padx=(8, 0 if last else 22), **grid)
+
+        # 第一行：文件名 / 语言 / 主题 / 文档字号
+        title("文件名", 0, 0, "w")
         self.name_var = tk.StringVar(value="Main.java")
-        ttk.Entry(opt, textvariable=self.name_var, width=22).grid(
-            row=0, column=1, sticky="w", padx=(4, 16))
+        place(RoundEntry(opt, self.name_var, 190, bg=bg), 0, 1)
 
-        ttk.Label(opt, text="语言").grid(row=0, column=2)
+        title("语言", 0, 2)
         self.lang_var = tk.StringVar(value="自动识别")
-        ttk.Combobox(opt, textvariable=self.lang_var, values=LANGS,
-                     width=10, state="readonly").grid(row=0, column=3, padx=(4, 16))
+        place(RoundSelect(opt, self.lang_var, LANGS, 120, bg=bg), 0, 3)
 
-        ttk.Label(opt, text="主题").grid(row=0, column=4)
+        title("主题", 0, 4)
         self.theme_var = tk.StringVar(value="亮色")
-        ttk.Combobox(opt, textvariable=self.theme_var, values=["亮色", "暗色"],
-                     width=6, state="readonly").grid(row=0, column=5, padx=(4, 16))
+        place(RoundSelect(opt, self.theme_var, ["亮色", "暗色"], 84, bg=bg), 0, 5)
 
-        ttk.Label(opt, text="文档字号").grid(row=0, column=6)
+        title("文档字号", 0, 6)
         self.size_var = tk.StringVar(value="11")
-        ttk.Spinbox(opt, from_=6, to=30, increment=0.5, textvariable=self.size_var,
-                    width=5).grid(row=0, column=7, padx=4)
+        place(RoundSpin(opt, self.size_var, 6, 30, 0.5, 92, bg=bg), 0, 7, last=True)
 
-        ttk.Label(opt, text="标题").grid(row=1, column=0, sticky="w", pady=(8, 0))
+        # 第二行：标题 / 显示行号 / 字重 / 加厚
+        title("标题", 1, 0, "w")
         self.title_var = tk.StringVar(value="左上角小标签")
-        ttk.Combobox(opt, textvariable=self.title_var, values=list(TITLE_MAP),
-                     width=14, state="readonly").grid(row=1, column=1, sticky="w",
-                                                      padx=(4, 16), pady=(8, 0))
+        place(RoundSelect(opt, self.title_var, list(TITLE_MAP), 140, bg=bg), 1, 1)
 
         self.lines_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(opt, text="显示行号", variable=self.lines_var).grid(
-            row=1, column=2, columnspan=2, sticky="w", pady=(8, 0))
+        ttk.Checkbutton(opt, text="显示行号", variable=self.lines_var,
+                        style="Field.TCheckbutton").grid(
+            row=1, column=2, columnspan=2, sticky="w", pady=(0, 10), padx=(8, 0))
 
-        ttk.Label(opt, text="字重").grid(row=1, column=4, pady=(8, 0))
-        self.weight_var = tk.StringVar(value="常规")
-        ttk.Combobox(opt, textvariable=self.weight_var, values=list(WEIGHT_MAP),
-                     width=6, state="readonly").grid(row=1, column=5, padx=(4, 16), pady=(8, 0))
+        title("字重", 1, 4)
+        self.weight_var = tk.StringVar(value=DEFAULT_WEIGHT_TEXT)
+        place(RoundSelect(opt, self.weight_var, list(WEIGHT_MAP), 84, bg=bg), 1, 5)
 
-        ttk.Label(opt, text="加厚").grid(row=1, column=6, pady=(8, 0))
+        title("加厚", 1, 6)
         self.boost_var = tk.StringVar(value="轻")
-        ttk.Combobox(opt, textvariable=self.boost_var, values=list(BOOST_MAP),
-                     width=5, state="readonly").grid(row=1, column=7, padx=4, pady=(8, 0))
+        place(RoundSelect(opt, self.boost_var, list(BOOST_MAP), 92, bg=bg), 1, 7, last=True)
 
-        ttk.Label(opt, text="输出像素 (MP)").grid(row=2, column=0, sticky="w", pady=(8, 0))
+        # 第三行：输出像素 / 超采样 / 小圆点
+        title("输出像素 (MP)", 2, 0, "w")
         self.mp_var = tk.StringVar(value=DEFAULT_MP_TEXT)
-        ttk.Spinbox(opt, from_=1, to=MAX_OUTPUT_MP, increment=1, textvariable=self.mp_var,
-                    width=6).grid(row=2, column=1, sticky="w", padx=4, pady=(8, 0))
+        place(RoundSpin(opt, self.mp_var, 1, MAX_OUTPUT_MP, 1, 92, bg=bg), 2, 1)
 
-        ttk.Label(opt, text="超采样").grid(row=2, column=2, pady=(8, 0))
+        title("超采样", 2, 2)
         self.ss_var = tk.StringVar(value=DEFAULT_SS_TEXT)
-        ttk.Combobox(opt, textvariable=self.ss_var, values=list(SS_MAP),
-                     width=5, state="readonly").grid(row=2, column=3, padx=(4, 16), pady=(8, 0))
+        place(RoundSelect(opt, self.ss_var, list(SS_MAP), 84, bg=bg), 2, 3)
 
         self.dots_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(opt, text="顶部标题栏左侧小圆点", variable=self.dots_var).grid(
-            row=2, column=4, columnspan=4, sticky="w", pady=(8, 0))
+        ttk.Checkbutton(opt, text="顶部标题栏左侧小圆点", variable=self.dots_var,
+                        style="Field.TCheckbutton").grid(
+            row=2, column=4, columnspan=4, sticky="w", pady=(0, 10), padx=(8, 0))
 
         # ---- 代码输入区（占满中间剩余空间）----
         box = ttk.Frame(root, padding=(10, 0))
@@ -252,7 +392,7 @@ class App:
         mp = max(0.5, min(mp, MAX_OUTPUT_MP))
         theme = THEMES["dark" if self.theme_var.get() == "暗色" else "light"]
         ss = SS_MAP.get(self.ss_var.get(), DEFAULT_SS)
-        weight = WEIGHT_MAP.get(self.weight_var.get(), 0)
+        weight = WEIGHT_MAP.get(self.weight_var.get(), DEFAULT_WEIGHT)
         boost = BOOST_MAP.get(self.boost_var.get(), 1)
 
         self.set_busy(True)
