@@ -19,7 +19,7 @@
 ## 安装
 
 ```bash
-git clone <仓库地址>
+git clone https://github.com/Lynn-Alice/CodeImaging.git
 cd CodeImaging
 
 python3 -m venv .venv
@@ -37,7 +37,7 @@ python code2img_gui.py
 
 1. 把代码粘贴进文本框，填写文件名（语言默认按文件名自动识别）。
 2. 按需调整主题、字号、标题样式、字重、输出像素等选项。
-3. 点击「预览」「复制图片」或「保存为 PNG」。
+3. 点击「预览」「复制图片」或「保存为 PNG」，操作结果会显示在窗口左下角的状态栏里。
 
 ### 命令行
 
@@ -61,8 +61,8 @@ python code2img.py Main.java --no-lines --no-title --mp 10
 | `-l, --lang` | 语言，如 `python` / `java` / `swift` | 按扩展名猜测 |
 | `-t, --theme` | `light` 或 `dark` | `light` |
 | `-s, --size` | 文档里的字号（pt），只影响图片在文档中的大小 | `11` |
-| `--mp` | 输出总像素数（百万像素），上限 20 | `6` |
-| `--ss` | 超采样倍数 `1`~`4`，`1` 表示关闭 | `3` |
+| `--mp` | 输出总像素数（百万像素），上限 20 | `12` |
+| `--ss` | 超采样倍数 `1`~`4`，`1` 表示关闭 | `2` |
 | `-w, --weight` | 字重：`regular` / `medium` / `semibold` | `regular` |
 | `--boost` | 额外加厚：`0` 无 / `1` 轻 / `2` 中 | `1` |
 | `--title-style` | `corner` 左上角小标签 / `bar` 顶部标题栏 | `corner` |

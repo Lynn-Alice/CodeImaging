@@ -26,6 +26,8 @@ from pygments.util import ClassNotFound
 from PIL import Image, ImageDraw
 
 # ---------- 可调参数 ----------
+DEFAULT_MP = 12.0                       # 默认输出像素（百万像素）
+DEFAULT_SS = 2                          # 默认超采样倍数：12MP × 2×2 = 先渲染 48MP，再缩回 12MP
 Image.MAX_IMAGE_PIXELS = None           # 超大图不触发 Pillow 的大图警告
 RESAMPLE = Image.LANCZOS                # 缩回最终分辨率的方法；想要更柔和可改成 Image.BOX
 MAX_OUTPUT_MP = 20.0                    # 最终输出的像素上限（百万像素）
@@ -114,8 +116,8 @@ def line_width(line):
     return float(r[0]) if isinstance(r, (tuple, list)) else float(r)
 
 
-def render(code, title, lexer, theme, size=11, mp=6.0, show_lines=True,
-           dots=False, weight=0, boost=1, title_style="corner", ss=3):
+def render(code, title, lexer, theme, size=11, mp=DEFAULT_MP, show_lines=True,
+           dots=False, weight=0, boost=1, title_style="corner", ss=DEFAULT_SS):
     """size：文档里的字号（pt），只决定图片放进文档后的大小，和清晰度无关；
     mp：最终输出的总像素数（百万像素），最大 MAX_OUTPUT_MP；
     ss：超采样倍数，先渲染成「输出的 ss 倍宽高」，再缩回输出大小；1 表示不超采样；
@@ -320,10 +322,10 @@ def main():
     ap.add_argument("-t", "--theme", choices=THEMES, default="light")
     ap.add_argument("-s", "--size", type=float, default=11,
                     help="文档里的字号（pt），只决定大小，不影响清晰度，默认 11")
-    ap.add_argument("--mp", type=float, default=6.0,
-                    help="输出总像素数（百万像素），最大 %g，默认 6" % MAX_OUTPUT_MP)
-    ap.add_argument("--ss", type=int, choices=[1, 2, 3, 4], default=3,
-                    help="超采样倍数，默认 3；1 表示不超采样")
+    ap.add_argument("--mp", type=float, default=DEFAULT_MP,
+                    help="输出总像素数（百万像素），最大 %g，默认 %g" % (MAX_OUTPUT_MP, DEFAULT_MP))
+    ap.add_argument("--ss", type=int, choices=[1, 2, 3, 4], default=DEFAULT_SS,
+                    help="超采样倍数，默认 %d；1 表示不超采样" % DEFAULT_SS)
     ap.add_argument("-w", "--weight", choices=["regular", "medium", "semibold"],
                     default="regular", help="字重，默认 regular（Xcode 默认）")
     ap.add_argument("--boost", type=int, choices=[0, 1, 2], default=1,
