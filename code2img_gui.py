@@ -80,6 +80,7 @@ class App:
         self.build_editor()
         self.build_sidebar()
         self.build_bottom_bar()
+        root.bind_all("<Button-1>", self.release_focus, add="+")
         self.set_status("就绪喵～ 把代码粘贴进来就可以开始啦")
 
     # ---------- 界面搭建 ----------
@@ -164,32 +165,119 @@ class App:
         divider()
 
         # —— 第三组：输出 ——
-        self.mp_value = self.slider_row(
-            side, "输出像素", self.mp_var, 1, MAX_OUTPUT_MP, int(MAX_OUTPUT_MP - 1),
-            lambda v: "%d MP" % round(v))
+        self.mp_entry = self.slider_row(
+            side, "输出像素", self.mp_var, 1, MAX_OUTPUT_MP, int(MAX_OUTPUT_MP - 1), "MP")
         segmented("超采样", self.ss_var, list(SS_MAP))
-        self.size_value = self.slider_row(
-            side, "文档字号", self.size_var, 6, 30, 48, lambda v: "%g pt" % (round(v * 2) / 2))
+        self.size_entry = self.slider_row(
+            side, "文档字号", self.size_var, 6, 30, 48, "pt")
+
+    def release_focus(self, event):
+        """点到输入框和代码区以外的地方时，让输入框失去焦点（正在输入的数值会随之确认）"""
+        if not isinstance(event.widget, (tk.Entry, tk.Text)):
+            self.root.focus_set()
 
     def paint_segments(self, seg, selected):
         """分段按钮：选中项文字用白色，其余用普通文字色"""
         for value, button in seg._buttons_dict.items():
             button.configure(text_color=SELECTED_TEXT if value == selected else TEXT)
 
-    def slider_row(self, side, text, var, lo, hi, steps, fmt):
-        """一行：名称 | 滑块 | 当前数值。返回数值标签，拖动滑块时自动更新"""
+    def slider_row(self, side, text, var, lo, hi, steps, unit):
+        """一行：名称 | 滑块 | 数值（可编辑）+ 单位。
+        数值平时只是淡色文字，鼠标悬停时变成输入框，点进去可以直接输入精确的值。
+        返回数值输入框。"""
         ctk.CTkLabel(side, text=text, font=self.font, text_color=TEXT, anchor="w").grid(
             row=self.row, column=0, sticky="w", padx=(18, 8), pady=(0, 12))
-        value = ctk.CTkLabel(side, text=fmt(var.get()), font=self.font,
-                             text_color=MUTED, anchor="e", width=56)
         slider = ctk.CTkSlider(
             side, from_=lo, to=hi, number_of_steps=steps, variable=var, height=18,
             progress_color=ACCENT, button_color=ACCENT, button_hover_color=ACCENT_HOVER,
-            fg_color=FIELD_BG, command=lambda v: value.configure(text=fmt(v)))
+            fg_color=FIELD_BG)
         slider.grid(row=self.row, column=1, sticky="ew", padx=(0, 6), pady=(0, 12))
-        value.grid(row=self.row, column=2, sticky="e", padx=(0, 18), pady=(0, 12))
+
+        box = ctk.CTkFrame(side, fg_color="transparent")
+        box.grid(row=self.row, column=2, sticky="e", padx=(0, 18), pady=(0, 12))
+        # CTkEntry 创建后不能再改成透明，所以平时用和面板一样的底色，看起来就像没有框
+        entry = ctk.CTkEntry(box, width=48, height=26, corner_radius=8, border_width=0,
+                             fg_color=PANEL_BG, text_color=MUTED, justify="right",
+                             font=self.font)
+        entry.grid(row=0, column=0)
+        ctk.CTkLabel(box, text=unit, font=self.font, text_color=MUTED, width=28,
+                     anchor="w").grid(row=0, column=1, padx=(2, 0))
         self.row += 1
-        return value
+        self.bind_value_entry(entry, var, lo, hi, (hi - lo) / steps)
+        return entry
+
+    def bind_value_entry(self, entry, var, lo, hi, step):
+        """让数值输入框和滑块的变量互相同步。
+        悬停 → 显示输入框底色；点进去 → 出现强调色边框，可以输入；
+        回车或点别处 → 确认；Esc → 放弃修改。
+        输入的值会按滑块的步长取整，超出范围会被限制在范围内。"""
+        state = {"hover": False, "focus": False}
+
+        def fmt(value):
+            return "%g" % round(value, 4)
+
+        def show(value):
+            entry.delete(0, "end")
+            entry.insert(0, fmt(value))
+
+        def paint():
+            active = state["hover"] or state["focus"]
+            entry.configure(fg_color=FIELD_BG if active else PANEL_BG,
+                            border_width=1 if state["focus"] else 0,
+                            border_color=ACCENT,
+                            text_color=TEXT if active else MUTED)
+
+        def refresh(*_):
+            # 拖动滑块时同步文字；正在输入时不去覆盖用户打的字
+            if not state["focus"]:
+                show(var.get())
+
+        def commit():
+            try:
+                typed = float(entry.get().strip())
+            except ValueError:
+                self.set_status("请输入数字喵～", "warn")
+                show(var.get())
+                return
+            snapped = round(lo + round((typed - lo) / step) * step, 4)
+            final = min(hi, max(lo, snapped))
+            if final != snapped:
+                self.set_status("超出范围，已调整为 %s（范围 %s～%s）"
+                                % (fmt(final), fmt(lo), fmt(hi)), "warn")
+            var.set(final)
+            show(final)
+
+        def on_hover(hover):
+            state["hover"] = hover
+            paint()
+
+        def on_focus_in(_event):
+            state["focus"] = True
+            paint()
+
+        def on_focus_out(_event):
+            state["focus"] = False
+            commit()
+            paint()
+
+        def on_return(_event):
+            commit()
+            self.root.focus_set()          # 离开输入框，边框随之消失
+
+        def on_escape(_event):
+            show(var.get())
+            self.root.focus_set()
+
+        entry.bind("<Enter>", lambda e: on_hover(True))
+        entry.bind("<Leave>", lambda e: on_hover(False))
+        entry.bind("<FocusIn>", on_focus_in)
+        entry.bind("<FocusOut>", on_focus_out)
+        entry.bind("<Return>", on_return)
+        entry.bind("<KP_Enter>", on_return)
+        entry.bind("<Escape>", on_escape)
+        var.trace_add("write", refresh)
+        show(var.get())
+        paint()
 
     def build_bottom_bar(self):
         bar = ctk.CTkFrame(self.root, fg_color="transparent")
