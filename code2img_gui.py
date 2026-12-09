@@ -35,8 +35,9 @@ FIELD_HOVER = ("#E3E3EA", "#48484A")
 TEXT = ("#1D1D1F", "#F2F2F7")
 MUTED = ("#6E6E73", "#A1A1A6")
 DIVIDER = ("#E5E5EA", "#3A3A3C")
-PINK = ("#F28BA8", "#E4799A")             # 樱花粉：主按钮、选中的分段、开关、滑块
-PINK_HOVER = ("#EE7898", "#EE8DAB")
+ACCENT = ("#AF2B3D", "#CE3B4F")           # 强调色：浅色模式 #AF2B3D，深色模式是同一种红再亮一点
+ACCENT_HOVER = ("#972635", "#BC2F42")     # 悬停：两种模式都比原色略暗一点
+SELECTED_TEXT = "#FFFFFF"                 # 选中的分段按钮上的文字（强调色底上用白字）
 STATUS_COLORS = {"info": MUTED, "success": ("#2E9E5B", "#4CC38A"),
                  "warn": ("#B26A00", "#E6A23C"), "error": ("#D64545", "#FF6B6B")}
 STATUS_ICONS = {"info": "", "success": "✓ ", "warn": "⚠ ", "error": "✗ "}
@@ -108,11 +109,15 @@ class App:
 
         def segmented(text, var, values):
             label(text).grid(row=self.row, column=0, sticky="w", padx=(18, 8), pady=(0, 12))
-            put(ctk.CTkSegmentedButton(
+            seg = ctk.CTkSegmentedButton(
                 side, values=values, variable=var, height=30, corner_radius=10,
                 font=self.font, fg_color=FIELD_BG, unselected_color=FIELD_BG,
-                unselected_hover_color=FIELD_HOVER, selected_color=PINK,
-                selected_hover_color=PINK_HOVER, text_color=("#1D1D1F", "#F2F2F7")))
+                unselected_hover_color=FIELD_HOVER, selected_color=ACCENT,
+                selected_hover_color=ACCENT_HOVER, text_color=TEXT)
+            # 选中项的底色是深色强调色，文字要换成白色才看得清；点选后跟着更新
+            self.paint_segments(seg, var.get())
+            seg.configure(command=lambda value, s=seg: self.paint_segments(s, value))
+            put(seg)
             next_row()
 
         def divider():
@@ -151,7 +156,7 @@ class App:
         for i, (text, var) in enumerate((("显示行号", self.lines_var),
                                          ("顶部栏圆点", self.dots_var))):
             ctk.CTkSwitch(switches, text=text, variable=var, onvalue=True, offvalue=False,
-                          font=self.font, text_color=TEXT, progress_color=PINK,
+                          font=self.font, text_color=TEXT, progress_color=ACCENT,
                           button_hover_color=("#FFFFFF", "#FFFFFF")).grid(
                 row=0, column=i, sticky="w", padx=(0, 16))
         switches.grid(row=self.row, column=0, columnspan=3, sticky="w", padx=18, pady=(0, 12))
@@ -166,6 +171,11 @@ class App:
         self.size_value = self.slider_row(
             side, "文档字号", self.size_var, 6, 30, 48, lambda v: "%g pt" % (round(v * 2) / 2))
 
+    def paint_segments(self, seg, selected):
+        """分段按钮：选中项文字用白色，其余用普通文字色"""
+        for value, button in seg._buttons_dict.items():
+            button.configure(text_color=SELECTED_TEXT if value == selected else TEXT)
+
     def slider_row(self, side, text, var, lo, hi, steps, fmt):
         """一行：名称 | 滑块 | 当前数值。返回数值标签，拖动滑块时自动更新"""
         ctk.CTkLabel(side, text=text, font=self.font, text_color=TEXT, anchor="w").grid(
@@ -174,7 +184,7 @@ class App:
                              text_color=MUTED, anchor="e", width=56)
         slider = ctk.CTkSlider(
             side, from_=lo, to=hi, number_of_steps=steps, variable=var, height=18,
-            progress_color=PINK, button_color=PINK, button_hover_color=PINK_HOVER,
+            progress_color=ACCENT, button_color=ACCENT, button_hover_color=ACCENT_HOVER,
             fg_color=FIELD_BG, command=lambda v: value.configure(text=fmt(v)))
         slider.grid(row=self.row, column=1, sticky="ew", padx=(0, 6), pady=(0, 12))
         value.grid(row=self.row, column=2, sticky="e", padx=(0, 18), pady=(0, 12))
@@ -195,8 +205,8 @@ class App:
                 bar, text=text, command=command, height=36, corner_radius=10,
                 width=124 if primary else 92,
                 font=self.font_bold if primary else self.font,
-                fg_color=PINK if primary else FIELD_BG,
-                hover_color=PINK_HOVER if primary else FIELD_HOVER,
+                fg_color=ACCENT if primary else FIELD_BG,
+                hover_color=ACCENT_HOVER if primary else FIELD_HOVER,
                 text_color="#FFFFFF" if primary else TEXT,
                 text_color_disabled=("#B8B8BE", "#6E6E73"))
             b.grid(row=0, column=col, padx=(8, 0))
