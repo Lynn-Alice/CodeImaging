@@ -4,3 +4,4 @@ pyobjc-framework-Quartz>=10.0; sys_platform == "darwin"
 pyobjc-framework-CoreText>=10.0; sys_platform == "darwin"
 Pygments>=2.15
 Pillow>=10.0
+customtkinter>=6.0.0
