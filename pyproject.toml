@@ -20,15 +20,11 @@ dependencies = [
     "Pillow>=10.0",
 ]
 
-[project.optional-dependencies]
-gui = ["customtkinter>=6.0.0"]
-
 [project.scripts]
 code2img = "code2img:main"
-code2img-gui = "code2img_gui:main"
 
 [project.urls]
 Repository = "https://github.com/Lynn-Alice/CodeImaging"
 
 [tool.setuptools]
-py-modules = ["code2img", "code2img_gui"]
+py-modules = ["code2img"]

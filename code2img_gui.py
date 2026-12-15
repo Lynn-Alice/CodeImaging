@@ -7,8 +7,7 @@ from tkinter import filedialog
 try:
     import customtkinter as ctk
 except ImportError:
-    raise SystemExit("缺少 CustomTkinter，请先执行：pip install customtkinter\n"
-                     "（通过 pip / pipx 安装本项目时，用 code2img[gui] 一并安装）")
+    raise SystemExit("缺少 CustomTkinter，请先执行：pip install -r requirements.txt")
 from pygments.lexers import (get_lexer_by_name, get_lexer_for_filename,
                              guess_lexer, TextLexer)
 from pygments.util import ClassNotFound
@@ -50,7 +49,7 @@ SIDEBAR_W = 340
 
 
 class App:
-    """这是一个 Python 类（不是接口），负责整个窗口。
+    """这是一个 Python 类，负责整个窗口。
     左边是代码输入区，右边是设置面板，底部是状态栏和按钮；
     控件来自 CustomTkinter，深色 / 浅色模式跟随系统自动切换。"""
 

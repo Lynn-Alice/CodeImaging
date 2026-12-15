@@ -12,9 +12,9 @@
 
 | 项目 | 要求 |
 | --- | --- |
-| 操作系统 | **macOS**（依赖 CoreText / Quartz，不支持 Windows 与 Linux） |
+| 操作系统 | **macOS**（依赖 CoreText / Quartz，不支持 Windows 与 Linux）；打包好的 App 仅支持 Apple 芯片 |
 | Python | 已在 3.14.3 上测试；依赖的最新版本（Pillow 13、PyObjC 13.1）要求 3.11 及以上 |
-| 图形界面 | 需要带 Tk 的 Python（python.org 安装包或 `brew install python-tk`） |
+| 图形界面 | 需要带 Tk 的 Python（python.org 安装包或 `brew install python-tk@3.14`，版本号与所用 Python 一致） |
 
 ## 安装
 
@@ -28,12 +28,6 @@ pipx install git+https://github.com/Lynn-Alice/CodeImaging.git
 uv tool install git+https://github.com/Lynn-Alice/CodeImaging.git
 ```
 
-需要图形界面时加上 `gui` 选项（会额外安装 CustomTkinter），之后用 `code2img-gui` 启动：
-
-```bash
-pipx install "code2img[gui] @ git+https://github.com/Lynn-Alice/CodeImaging.git"
-```
-
 ### 从源码运行 / 参与开发
 
 ```bash
@@ -42,17 +36,34 @@ cd CodeImaging
 
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[gui]"     # 可编辑安装：改了代码立即生效，并得到 code2img / code2img-gui 命令
+pip install -r requirements.txt     # 命令行和图形界面需要的全部依赖
+pip install -e .                    # 可选：可编辑安装，得到 code2img 命令，改了代码立即生效
 ```
 
-也可以只用 `pip install -r requirements.txt` 装依赖，再用 `python code2img.py`、`python code2img_gui.py` 运行。
+不做可编辑安装也可以直接运行 `python code2img.py`、`python code2img_gui.py`。
+
+> 通过 pipx / uv 安装的只有命令行工具；图形界面不随安装包提供，需要从源码运行（或使用打包好的 .app）。
 
 ## 使用
 
 ### 图形界面
 
+**方式一：下载打包好的 App（推荐，不需要装 Python 和依赖）**
+
+仅支持 Apple 芯片（M 系列）的 Mac。下载 `CodeImaging.zip`，解压后把 `CodeImaging.app` 拖进「应用程序」即可。
+
+首次打开时 macOS 会提示无法验证开发者（App 没有 Apple 开发者签名）：打开「系统设置 → 隐私与安全性」，在页面下方点击「仍要打开」，之后就可以正常使用。
+
+**方式二：从源码运行**
+
 ```bash
-code2img-gui          # 或 python code2img_gui.py
+python code2img_gui.py     # 先按上面「从源码运行」装好依赖
+```
+
+**自己打包 App：**
+
+```bash
+PYTHON=python3.14 packaging/build_app.sh     # 需要带 Tk 的 Python；产物在 dist/ 下
 ```
 
 1. 把代码粘贴进左侧的输入区，在右侧设置面板填写文件名（语言默认按文件名自动识别）。
@@ -115,7 +126,9 @@ code2img Main.java --no-lines --no-title --mp 10
 CodeImaging/
 ├── code2img.py        # 核心渲染逻辑 + 命令行入口
 ├── code2img_gui.py    # CustomTkinter 图形界面（复用 code2img 的渲染函数）
-├── pyproject.toml     # 打包配置（命令入口 code2img / code2img-gui）
+├── packaging/
+│   └── build_app.sh   # 把图形界面打包成 .app（PyInstaller）
+├── pyproject.toml     # 打包配置（命令行工具 code2img）
 ├── requirements.txt   # 运行依赖
 ├── .gitignore
 └── README.md
