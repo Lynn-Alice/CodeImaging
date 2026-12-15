@@ -3,6 +3,9 @@ import argparse
 import io
 import math
 import os
+import subprocess
+import sys
+import tempfile
 
 try:
     import Quartz
@@ -199,14 +202,9 @@ def render(code, title, lexer, theme, size=11, mp=DEFAULT_MP, show_lines=True,
     Wc, Hc = ow / scale, oh / scale              # 画布尺寸（pt），比 W、H 略大不到 1 个像素
 
     # 超采样：先渲染成输出的 ss 倍宽高，最后缩回；太大就自动降低倍数
-    ss0 = ss
     while ss > 1 and ow * oh * ss * ss > MAX_RENDER_PIXELS:
         ss -= 1
-    if ss != ss0:
-        print("图片太大，超采样倍数从 %d× 自动降到 %d×" % (ss0, ss))
     R = scale * ss                               # 实际渲染倍数
-    print("输出 %d×%d（%.1f MP），先渲染 %d×%d（%.0f MP）" % (
-        ow, oh, ow * oh / 1e6, ow * ss, oh * ss, ow * oh * ss * ss / 1e6))
 
     # 不透明的位图上下文（不透明才会触发字体平滑）
     cs = Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceSRGB)
@@ -315,10 +313,40 @@ def save_png(img, path):
     img.save(path, **kw)
 
 
+DEFAULT_NAME = "Main.java"                      # 从标准输入读取时默认显示的文件名（和图形界面一致）
+
+
+def read_code(path, quiet=False):
+    """path 为空或 "-" 时从标准输入读取；在终端里直接运行时先给一句提示"""
+    if path and path != "-":
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    if sys.stdin.isatty() and not quiet:
+        print("粘贴代码，按 Ctrl-D 结束：", file=sys.stderr)
+    return sys.stdin.read()
+
+
+def copy_png(path):
+    """把 PNG 图片放进系统剪贴板，可以直接粘贴到 Word、PPT"""
+    path = os.path.abspath(path).replace("\\", "\\\\").replace('"', '\\"')
+    script = 'set the clipboard to (read (POSIX file "%s") as «class PNGf»)' % path
+    result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "未知错误")
+
+
 def main():
-    ap = argparse.ArgumentParser(description="把代码变成 Xcode 风格的图片")
-    ap.add_argument("file", help="代码文件路径")
-    ap.add_argument("-n", "--name", help="显示的文件名（默认用原文件名）")
+    ap = argparse.ArgumentParser(
+        description="把代码变成 Xcode 风格的图片",
+        epilog="示例：\n"
+               "  code2img Main.java                        在源文件旁生成 Main.png\n"
+               "  pbpaste | code2img -n Main.java -t dark   剪贴板里的代码 → 暗色图片 → 剪贴板\n"
+               "  code2img -t dark                          回车后粘贴代码，Ctrl-D 结束",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("file", nargs="?",
+                    help="代码文件路径；省略或写 - 则从标准输入读取（粘贴或管道）")
+    ap.add_argument("-n", "--name",
+                    help="显示的文件名（默认用原文件名；从标准输入读取时默认 %s）" % DEFAULT_NAME)
     ap.add_argument("-l", "--lang", help="语言，如 swift / python / java（默认按扩展名猜）")
     ap.add_argument("-t", "--theme", choices=THEMES, default="light")
     ap.add_argument("-s", "--size", type=float, default=11,
@@ -334,16 +362,26 @@ def main():
                     help="额外加厚：0 无 / 1 轻（默认） / 2 中")
     ap.add_argument("--title-style", choices=["corner", "bar"], default="corner",
                     help="corner 左上角小标签（默认） / bar 顶部标题栏")
-    ap.add_argument("-o", "--out", help="输出图片路径")
+    ap.add_argument("-o", "--out",
+                    help="输出图片路径（从标准输入读取且没有 -o 时，默认复制到剪贴板）")
+    ap.add_argument("-c", "--copy", action="store_true",
+                    help="把图片复制到剪贴板（单独使用时不保存文件，和 -o 一起用则两者都做）")
+    ap.add_argument("--open", action="store_true", help="生成后用系统「预览」打开")
+    ap.add_argument("-q", "--quiet", action="store_true", help="安静模式：只在出错时输出")
     ap.add_argument("--no-title", action="store_true", help="不显示文件名")
     ap.add_argument("--no-lines", action="store_true", help="不显示行号")
     ap.add_argument("--dots", action="store_true", help="顶部标题栏左侧显示三个小圆点")
     args = ap.parse_args()
 
-    with open(args.file, encoding="utf-8") as f:
-        code = f.read().expandtabs(4).rstrip("\n")
+    from_stdin = args.file in (None, "-")
+    try:
+        code = read_code(args.file, args.quiet).expandtabs(4).rstrip("\n")
+    except (OSError, UnicodeDecodeError) as e:
+        raise SystemExit("读取失败：%s" % e)
+    if not code.strip():
+        raise SystemExit("没有读到代码")
 
-    name = args.name or os.path.basename(args.file)
+    name = args.name or (DEFAULT_NAME if from_stdin else os.path.basename(args.file))
     try:
         lexer = (get_lexer_by_name(args.lang) if args.lang
                  else get_lexer_for_filename(name, code))
@@ -351,13 +389,48 @@ def main():
         lexer = TextLexer()
 
     title = None if args.no_title else name
-    out_path = args.out or os.path.splitext(args.file)[0] + ".png"
+    if args.out:
+        out_path = args.out
+    elif from_stdin or args.copy:
+        out_path = None
+    else:
+        out_path = os.path.splitext(args.file)[0] + ".png"
+    to_clipboard = args.copy or (from_stdin and not args.out)
     weight = {"regular": 0, "medium": 1, "semibold": 2}[args.weight]
-    img = render(code, title, lexer, THEMES[args.theme], args.size, args.mp,
-                 not args.no_lines, args.dots, weight, args.boost,
-                 args.title_style, args.ss)
-    save_png(img, out_path)
-    print("已生成：", out_path)
+    try:
+        img = render(code, title, lexer, THEMES[args.theme], args.size, args.mp,
+                     not args.no_lines, args.dots, weight, args.boost,
+                     args.title_style, args.ss)
+    except RuntimeError as e:
+        raise SystemExit("出错了：%s" % e)
+
+    # 不保存文件、只复制或预览时，借用系统临时目录里的文件
+    path = out_path or (os.path.join(tempfile.gettempdir(), "code2img_tmp.png")
+                        if (to_clipboard or args.open) else None)
+    if path:
+        save_png(img, path)
+    if to_clipboard:
+        try:
+            copy_png(path)
+        except RuntimeError as e:
+            raise SystemExit("复制失败：%s" % e)
+    if args.open:
+        subprocess.run(["open", path])
+
+    if not args.quiet:
+        done = []
+        if out_path:
+            done.append("已保存到 " + out_path)
+        if to_clipboard:
+            done.append("已复制到剪贴板")
+        if args.open:
+            done.append("已在「预览」中打开")
+        w, h = img.size
+        ss = img.info.get("ss", 1)
+        note = "超采样 %d×" % ss
+        if ss != args.ss:
+            note += "，图片太大，已从 %d× 自动降低" % args.ss
+        print("%s · %d×%d（%.1f MP），%s" % ("，".join(done), w, h, w * h / 1e6, note))
 
 
 if __name__ == "__main__":

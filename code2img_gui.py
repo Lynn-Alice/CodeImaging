@@ -4,7 +4,11 @@ import tempfile
 import tkinter as tk
 from tkinter import filedialog
 
-import customtkinter as ctk
+try:
+    import customtkinter as ctk
+except ImportError:
+    raise SystemExit("缺少 CustomTkinter，请先执行：pip install customtkinter\n"
+                     "（通过 pip / pipx 安装本项目时，用 code2img[gui] 一并安装）")
 from pygments.lexers import (get_lexer_by_name, get_lexer_for_filename,
                              guess_lexer, TextLexer)
 from pygments.util import ClassNotFound
@@ -412,8 +416,12 @@ class App:
         self.set_status("已复制，可以直接去 Word 里粘贴喵～ · " + self.last_info, "success")
 
 
-if __name__ == "__main__":
+def main():
     ctk.set_appearance_mode("system")      # 跟随系统的深色 / 浅色模式
     root = ctk.CTk()
     App(root)
     root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

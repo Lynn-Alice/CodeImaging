@@ -13,10 +13,28 @@
 | 项目 | 要求 |
 | --- | --- |
 | 操作系统 | **macOS**（依赖 CoreText / Quartz，不支持 Windows 与 Linux） |
-| Python | 3.9 及以上 |
+| Python | 已在 3.14.3 上测试；依赖的最新版本（Pillow 13、PyObjC 13.1）要求 3.11 及以上 |
 | 图形界面 | 需要带 Tk 的 Python（python.org 安装包或 `brew install python-tk`） |
 
 ## 安装
+
+### 作为命令行工具安装（推荐）
+
+用 [pipx](https://pipx.pypa.io) 或 [uv](https://docs.astral.sh/uv/) 安装，会自动建一个独立的环境，并把 `code2img` 命令放进 PATH，装完在任意目录都能直接用：
+
+```bash
+pipx install git+https://github.com/Lynn-Alice/CodeImaging.git
+# 或
+uv tool install git+https://github.com/Lynn-Alice/CodeImaging.git
+```
+
+需要图形界面时加上 `gui` 选项（会额外安装 CustomTkinter），之后用 `code2img-gui` 启动：
+
+```bash
+pipx install "code2img[gui] @ git+https://github.com/Lynn-Alice/CodeImaging.git"
+```
+
+### 从源码运行 / 参与开发
 
 ```bash
 git clone https://github.com/Lynn-Alice/CodeImaging.git
@@ -24,15 +42,17 @@ cd CodeImaging
 
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -e ".[gui]"     # 可编辑安装：改了代码立即生效，并得到 code2img / code2img-gui 命令
 ```
+
+也可以只用 `pip install -r requirements.txt` 装依赖，再用 `python code2img.py`、`python code2img_gui.py` 运行。
 
 ## 使用
 
 ### 图形界面
 
 ```bash
-python code2img_gui.py
+code2img-gui          # 或 python code2img_gui.py
 ```
 
 1. 把代码粘贴进左侧的输入区，在右侧设置面板填写文件名（语言默认按文件名自动识别）。
@@ -43,23 +63,34 @@ python code2img_gui.py
 
 ### 命令行
 
+默认参数和图形界面完全一致，只写想改的就行。
+
 ```bash
-# 最简单的用法：在源文件旁生成同名 .png
-python code2img.py Main.java
+# 一行设好参数，回车后直接粘贴代码，按 Ctrl-D 结束；图片会复制到剪贴板，去 Word 里粘贴即可
+code2img -n Main.java -t dark
+
+# 配合管道：把剪贴板里的代码直接转成图片，再放回剪贴板
+pbpaste | code2img -n Main.java
+
+# 同时保存成文件（有 -o 时不再默认复制，想要两者都做就再加 -c）
+pbpaste | code2img -n Main.java -o Main.png
+
+# 文件用法：在源文件旁生成同名 .png
+code2img Main.java
 
 # 暗色主题，指定语言和输出路径
-python code2img.py demo.txt -l python -t dark -o demo.png
+code2img demo.txt -l python -t dark -o demo.png
 
 # 不显示行号和文件名，输出 10 百万像素
-python code2img.py Main.java --no-lines --no-title --mp 10
+code2img Main.java --no-lines --no-title --mp 10
 ```
 
 常用参数：
 
 | 参数 | 说明 | 默认值 |
 | --- | --- | --- |
-| `file` | 代码文件路径 | 必填 |
-| `-n, --name` | 图片中显示的文件名 | 原文件名 |
+| `file` | 代码文件路径；省略或写 `-` 则从标准输入读取（粘贴或管道） | 标准输入 |
+| `-n, --name` | 图片中显示的文件名 | 原文件名；标准输入时为 `Main.java` |
 | `-l, --lang` | 语言，如 `python` / `java` / `swift` | 按扩展名猜测 |
 | `-t, --theme` | `light` 或 `dark` | `light` |
 | `-s, --size` | 文档里的字号（pt），只影响图片在文档中的大小 | `11` |
@@ -71,16 +102,20 @@ python code2img.py Main.java --no-lines --no-title --mp 10
 | `--dots` | 顶部标题栏左侧显示三个小圆点 | 关 |
 | `--no-title` | 不显示文件名 | 关 |
 | `--no-lines` | 不显示行号 | 关 |
-| `-o, --out` | 输出图片路径 | 与源文件同名的 `.png` |
+| `-o, --out` | 输出图片路径 | 文件输入时为同名 `.png`；标准输入时复制到剪贴板 |
+| `-c, --copy` | 把图片复制到剪贴板（单独使用时不保存文件，和 `-o` 一起用则两者都做） | 关 |
+| `--open` | 生成后用系统「预览」打开 | 关 |
+| `-q, --quiet` | 安静模式：只在出错时输出 | 关 |
 
-完整参数可运行 `python code2img.py -h` 查看。
+完整参数可运行 `code2img -h` 查看。
 
 ## 项目结构
 
 ```text
 CodeImaging/
 ├── code2img.py        # 核心渲染逻辑 + 命令行入口
-├── code2img_gui.py    # tkinter 图形界面（复用 code2img 的渲染函数）
+├── code2img_gui.py    # CustomTkinter 图形界面（复用 code2img 的渲染函数）
+├── pyproject.toml     # 打包配置（命令入口 code2img / code2img-gui）
 ├── requirements.txt   # 运行依赖
 ├── .gitignore
 └── README.md
