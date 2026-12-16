@@ -66,6 +66,8 @@ python code2img_gui.py     # 先按上面「从源码运行」装好依赖
 PYTHON=python3.14 packaging/build_app.sh     # 需要带 Tk 的 Python；产物在 dist/ 下
 ```
 
+打包时会用 Xcode 的 `actool` 把 `packaging/Code2Img.icon` 编译成 App 图标（需要已安装 Xcode）；找不到图标或 `actool` 时跳过这一步，使用默认图标。
+
 1. 把代码粘贴进左侧的输入区，在右侧设置面板填写文件名（语言默认按文件名自动识别）。
 2. 按需调整右侧的主题、字重、加厚、标题样式、输出像素、超采样、文档字号等选项。
 3. 点击「预览」「复制图片」或「保存为 PNG」，操作结果会显示在窗口左下角的状态栏里。
@@ -127,7 +129,8 @@ CodeImaging/
 ├── code2img.py        # 核心渲染逻辑 + 命令行入口
 ├── code2img_gui.py    # CustomTkinter 图形界面（复用 code2img 的渲染函数）
 ├── packaging/
-│   └── build_app.sh   # 把图形界面打包成 .app（PyInstaller）
+│   ├── build_app.sh   # 把图形界面打包成 .app（PyInstaller），并编译、写入图标
+│   └── Code2Img.icon/ # App 图标（Icon Composer 工程）
 ├── pyproject.toml     # 打包配置（命令行工具 code2img）
 ├── requirements.txt   # 运行依赖
 ├── .gitignore

@@ -3,6 +3,7 @@
 # 用法（在项目根目录或任意位置执行均可）：
 #   packaging/build_app.sh
 #   PYTHON=python3.14 packaging/build_app.sh      # 指定带 Tk 的 Python
+# 图标：packaging/Code2Img.icon（需要 Xcode 的 actool，没有则使用默认图标）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,6 +30,33 @@ VENV=build/app-venv
     --hidden-import darkdetect --hidden-import objc --hidden-import AppKit \
     --hidden-import Foundation --hidden-import Quartz --hidden-import CoreText \
     code2img_gui.py
+
+# 编译图标（Icon Composer 的 .icon）：生成 Assets.car（含深色、色调等外观）和备用 .icns，
+# 写进 .app 并更新 Info.plist；修改后需要重新做 ad-hoc 签名。没有 Xcode 的 actool 时跳过，使用 PyInstaller 的默认图标。
+APP=dist/CodeImaging.app
+ICON=packaging/Code2Img.icon
+ICON_NAME=Code2Img
+ICON_OUT=build/icon
+if [ -d "$ICON" ] && xcrun --find actool >/dev/null 2>&1; then
+    rm -rf "$ICON_OUT" && mkdir -p "$ICON_OUT"
+    xcrun actool "$ICON" --compile "$ICON_OUT" \
+        --output-format human-readable-text --notices --warnings --errors \
+        --output-partial-info-plist "$ICON_OUT/partial.plist" \
+        --app-icon "$ICON_NAME" --include-all-app-icons \
+        --enable-on-demand-resources NO --development-region en \
+        --target-device mac --platform macosx --minimum-deployment-target 26.0
+    cp "$ICON_OUT/Assets.car" "$ICON_OUT/$ICON_NAME.icns" "$APP/Contents/Resources/"
+    rm -f "$APP/Contents/Resources/icon-windowed.icns"
+    PLIST="$APP/Contents/Info.plist"
+    for key in CFBundleIconFile CFBundleIconName; do
+        /usr/libexec/PlistBuddy -c "Set :$key $ICON_NAME" "$PLIST" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :$key string $ICON_NAME" "$PLIST"
+    done
+    codesign --force --deep --sign - "$APP"
+    codesign --verify --deep --strict "$APP"
+else
+    echo "提示：没有找到 $ICON 或 Xcode 的 actool，跳过图标，使用默认图标。" >&2
+fi
 
 rm -f dist/CodeImaging.zip
 ditto -c -k --keepParent dist/CodeImaging.app dist/CodeImaging.zip

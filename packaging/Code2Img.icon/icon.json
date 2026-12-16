@@ -1,0 +1,114 @@
+{
+    "fill": {
+        "linear-gradient": [
+            "display-p3:0.83277,0.93445,0.91867,1.00000",
+            "display-p3:0.71035,0.68790,0.65530,1.00000"
+        ],
+        "orientation": {
+            "start": {
+                "x": 0.5,
+                "y": 0
+            },
+            "stop": {
+                "x": 0.5,
+                "y": 0.7
+            }
+        }
+    },
+    "groups": [
+        {
+            "layers": [
+                {
+                    "glass": false,
+                    "image-name": "window-button-green.png",
+                    "name": "window-button-green",
+                    "position": {
+                        "scale": 0.5,
+                        "translation-in-points": [
+                            0,
+                            0
+                        ]
+                    }
+                },
+                {
+                    "glass": false,
+                    "image-name": "window-button-yellow.png",
+                    "name": "window-button-yellow",
+                    "position": {
+                        "scale": 0.5,
+                        "translation-in-points": [
+                            0,
+                            0
+                        ]
+                    }
+                },
+                {
+                    "glass": false,
+                    "image-name": "window-button-red.png",
+                    "name": "window-button-red",
+                    "opacity": 1,
+                    "position": {
+                        "scale": 0.5,
+                        "translation-in-points": [
+                            0,
+                            0
+                        ]
+                    }
+                },
+                {
+                    "glass": false,
+                    "image-name": "code.png",
+                    "name": "code",
+                    "position": {
+                        "scale": 0.5,
+                        "translation-in-points": [
+                            0,
+                            0
+                        ]
+                    }
+                },
+                {
+                    "fill": "automatic",
+                    "glass": false,
+                    "hidden": false,
+                    "image-name": "window.png",
+                    "name": "window",
+                    "opacity": 1,
+                    "position": {
+                        "scale": 0.5,
+                        "translation-in-points": [
+                            0,
+                            0
+                        ]
+                    }
+                },
+                {
+                    "glass": false,
+                    "image-name": "window-shadow.png",
+                    "name": "window-shadow",
+                    "position": {
+                        "scale": 0.5,
+                        "translation-in-points": [
+                            0,
+                            0
+                        ]
+                    }
+                }
+            ],
+            "shadow": {
+                "kind": "neutral",
+                "opacity": 0.5
+            },
+            "translucency": {
+                "enabled": true,
+                "value": 0.5
+            }
+        }
+    ],
+    "supported-platforms": {
+        "circles": [
+            "watchOS"
+        ],
+        "squares": "shared"
+    }
+}
