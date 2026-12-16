@@ -133,6 +133,7 @@ CodeImaging/
 │   └── Code2Img.icon/ # App 图标（Icon Composer 工程）
 ├── pyproject.toml     # 打包配置（命令行工具 code2img）
 ├── requirements.txt   # 运行依赖
+├── LICENSE            # GPL-3.0 许可证全文
 ├── .gitignore
 └── README.md
 ```
@@ -150,4 +151,6 @@ CodeImaging/
 
 ## 许可证
 
-暂未指定许可证。如需开源发布，请先添加 `LICENSE` 文件（例如 MIT）。
+本项目采用 [GNU 通用公共许可证第 3 版（GPL-3.0）](LICENSE)。
+
+Copyright (C) 2026 Lynn-Alice
