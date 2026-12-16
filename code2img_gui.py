@@ -204,7 +204,7 @@ class App:
                              font=self.font)
         entry.grid(row=0, column=0)
         ctk.CTkLabel(box, text=unit, font=self.font, text_color=MUTED, width=28,
-                     anchor="w").grid(row=0, column=1, padx=(2, 0))
+                     anchor="w").grid(row=0, column=1, padx=(2, 0), pady=(0, 4))  # pady 让单位文字上移约 2pt，与输入框里的数字对齐
         self.row += 1
         self.bind_value_entry(entry, var, lo, hi, (hi - lo) / steps)
         return entry
