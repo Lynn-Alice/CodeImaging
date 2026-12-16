@@ -68,6 +68,8 @@ PYTHON=python3.14 packaging/build_app.sh     # 需要带 Tk 的 Python；产物�
 
 打包时会用 Xcode 的 `actool` 把 `packaging/Code2Img.icon` 编译成 App 图标（需要已安装 Xcode）；找不到图标或 `actool` 时跳过这一步，使用默认图标。
 
+打包时还会把项目的 `LICENSE` 和 `packaging/THIRD_PARTY_LICENSES`（第三方软件的许可证声明）复制进 `.app` 的 `Contents/Resources/`。
+
 1. 把代码粘贴进左侧的输入区，在右侧设置面板填写文件名（语言默认按文件名自动识别）。
 2. 按需调整右侧的主题、字重、加厚、标题样式、输出像素、超采样、文档字号等选项。
 3. 点击「预览」「复制图片」或「保存为 PNG」，操作结果会显示在窗口左下角的状态栏里。
@@ -130,6 +132,7 @@ CodeImaging/
 ├── code2img_gui.py    # CustomTkinter 图形界面（复用 code2img 的渲染函数）
 ├── packaging/
 │   ├── build_app.sh   # 把图形界面打包成 .app（PyInstaller），并编译、写入图标
+│   ├── THIRD_PARTY_LICENSES  # .app 随附的第三方软件许可证声明
 │   └── Code2Img.icon/ # App 图标（Icon Composer 工程）
 ├── pyproject.toml     # 打包配置（命令行工具 code2img）
 ├── requirements.txt   # 运行依赖
@@ -152,5 +155,7 @@ CodeImaging/
 ## 许可证
 
 本项目采用 [GNU 通用公共许可证第 3 版（GPL-3.0）](LICENSE)。
+
+打包出的 `CodeImaging.app` 还包含 Python、Tcl/Tk、Pillow 等第三方软件，它们的许可证见 [`packaging/THIRD_PARTY_LICENSES`](packaging/THIRD_PARTY_LICENSES)。
 
 Copyright (C) 2026 Lynn-Alice

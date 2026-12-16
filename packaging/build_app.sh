@@ -4,6 +4,7 @@
 #   packaging/build_app.sh
 #   PYTHON=python3.14 packaging/build_app.sh      # 指定带 Tk 的 Python
 # 图标：packaging/Code2Img.icon（需要 Xcode 的 actool，没有则使用默认图标）。
+# 许可证：把项目的 LICENSE（GPL-3.0）和 packaging/THIRD_PARTY_LICENSES（第三方软件许可证声明）复制进 .app。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,9 +32,12 @@ VENV=build/app-venv
     --hidden-import Foundation --hidden-import Quartz --hidden-import CoreText \
     code2img_gui.py
 
-# 编译图标（Icon Composer 的 .icon）：生成 Assets.car（含深色、色调等外观）和备用 .icns，
-# 写进 .app 并更新 Info.plist；修改后需要重新做 ad-hoc 签名。没有 Xcode 的 actool 时跳过，使用 PyInstaller 的默认图标。
+# 随附许可证文件；必须放在重新签名之前。
 APP=dist/CodeImaging.app
+cp LICENSE packaging/THIRD_PARTY_LICENSES "$APP/Contents/Resources/"
+
+# 编译图标（Icon Composer 的 .icon）：生成 Assets.car（含深色、色调等外观）和备用 .icns，
+# 写进 .app 并更新 Info.plist。没有 Xcode 的 actool 时跳过，使用 PyInstaller 的默认图标。
 ICON=packaging/Code2Img.icon
 ICON_NAME=Code2Img
 ICON_OUT=build/icon
@@ -52,11 +56,13 @@ if [ -d "$ICON" ] && xcrun --find actool >/dev/null 2>&1; then
         /usr/libexec/PlistBuddy -c "Set :$key $ICON_NAME" "$PLIST" 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Add :$key string $ICON_NAME" "$PLIST"
     done
-    codesign --force --deep --sign - "$APP"
-    codesign --verify --deep --strict "$APP"
 else
     echo "提示：没有找到 $ICON 或 Xcode 的 actool，跳过图标，使用默认图标。" >&2
 fi
+
+# .app 内容被修改过（许可证文件、图标），重新做 ad-hoc 签名并验签。
+codesign --force --deep --sign - "$APP"
+codesign --verify --deep --strict "$APP"
 
 rm -f dist/CodeImaging.zip
 ditto -c -k --keepParent dist/CodeImaging.app dist/CodeImaging.zip
