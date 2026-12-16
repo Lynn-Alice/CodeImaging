@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "code2img"
-version = "0.1.0"
+version = "1.0.0"
 description = "把代码一键变成 Xcode 风格的高清图片（仅 macOS）"
 readme = "README.md"
 requires-python = ">=3.11"

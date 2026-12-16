@@ -5,6 +5,7 @@
 #   PYTHON=python3.14 packaging/build_app.sh      # 指定带 Tk 的 Python
 # 图标：packaging/Code2Img.icon（需要 Xcode 的 actool，没有则使用默认图标）。
 # 许可证：把项目的 LICENSE（GPL-3.0）和 packaging/THIRD_PARTY_LICENSES（第三方软件许可证声明）复制进 .app。
+# 版本号：取自 pyproject.toml 的 version，写入 Info.plist（访达里显示的 App 版本）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -35,6 +36,14 @@ VENV=build/app-venv
 # 随附许可证文件；必须放在重新签名之前。
 APP=dist/CodeImaging.app
 cp LICENSE packaging/THIRD_PARTY_LICENSES "$APP/Contents/Resources/"
+
+# 版本号取自 pyproject.toml，写入 Info.plist；PyInstaller 默认写的是 0.0.0，且没有 CFBundleVersion。
+VERSION=$("$PYTHON" -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+VERSION_PLIST="$APP/Contents/Info.plist"
+for key in CFBundleShortVersionString CFBundleVersion; do
+    /usr/libexec/PlistBuddy -c "Set :$key $VERSION" "$VERSION_PLIST" 2>/dev/null \
+        || /usr/libexec/PlistBuddy -c "Add :$key string $VERSION" "$VERSION_PLIST"
+done
 
 # 编译图标（Icon Composer 的 .icon）：生成 Assets.car（含深色、色调等外观）和备用 .icns，
 # 写进 .app 并更新 Info.plist。没有 Xcode 的 actool 时跳过，使用 PyInstaller 的默认图标。
