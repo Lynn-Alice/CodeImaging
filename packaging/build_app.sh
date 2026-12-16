@@ -65,5 +65,6 @@ codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
 rm -f dist/CodeImaging.zip
-ditto -c -k --keepParent dist/CodeImaging.app dist/CodeImaging.zip
+# --norsrc：不把扩展属性（如系统自动加的 com.apple.provenance）存成 ._ 文件，否则 zip 里会多出近一倍的 ._ 条目。
+ditto -c -k --norsrc --keepParent dist/CodeImaging.app dist/CodeImaging.zip
 echo "完成：dist/CodeImaging.app（压缩包：dist/CodeImaging.zip）"
