@@ -4,9 +4,23 @@
 
 **CodeImaging** · 把代码一键渲染成 Xcode 风格的高清图片
 
+<p align="center">
+  <img src="assets/icon.png" alt="CodeImaging 图标" width="128">
+</p>
+
 方便直接粘贴进 Word、PPT 或实验报告。项目直接调用 macOS 系统字体（SF Mono / SF Pro），通过 CoreText 渲染，文字边缘清晰；输出清晰度以「输出像素（MP）」为唯一指标，可自由调节；提供命令行工具 `code2img` 和图形界面 `CodeImaging.app` 两种使用方式。
 
 > **使用流程：** 粘贴代码 → 语法高亮 → 渲染 → 复制或保存
+
+<p align="center">
+  <img src="assets/gui.png" alt="CodeImaging 主界面" width="800">
+</p>
+
+生成效果示例：
+
+<p align="center">
+  <img src="assets/hello.png" alt="CodeImaging 生成的代码图片示例" width="640">
+</p>
 
 本项目是个人开发的工具型项目，仅支持 macOS。项目与 App 的名称是 CodeImaging，命令行工具的命令名是 `code2img`。
 
@@ -190,6 +204,10 @@ PYTHON=python3.14 packaging/build_app.sh
 
 ~~~text
 CodeImaging/
+├── assets/
+│   ├── icon.png       # README 用的 App 图标
+│   ├── gui.png        # README 用的图形界面截图
+│   └── hello.png      # README 用的生成效果示例图
 ├── code2img.py        # 核心渲染逻辑 + 命令行入口
 ├── code2img_gui.py    # CustomTkinter 图形界面（复用 code2img 的渲染函数）
 ├── packaging/
